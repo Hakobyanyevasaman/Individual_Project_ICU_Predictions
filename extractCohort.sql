@@ -52,3 +52,20 @@ JOIN `physionet-data.mimiciv_3_1_hosp.admissions` AS adm
   ON ie.hadm_id = adm.hadm_id
 JOIN `physionet-data.mimiciv_3_1_hosp.patients` AS pat
   ON ie.subject_id = pat.subject_id;
+
+--Flowchart numbers: This gives the numbers for a patient-selection flowchart.
+WITH s AS (SELECT * FROM `individualproject2026-27.lung_cancer.lc_icu_stays`)
+SELECT 1 AS step, 'ICU stays in a lung cancer admission' AS description, COUNT(*) AS n FROM s
+UNION ALL
+SELECT 2, 'Patients with at least one such stay', COUNT(DISTINCT subject_id) FROM s
+UNION ALL
+SELECT 3, 'Patients aged 18 or over', COUNT(DISTINCT subject_id) FROM s WHERE age >= 18
+UNION ALL
+SELECT 4, 'Keep first ICU stay per patient', COUNT(*) FROM s WHERE age >= 18 AND icu_stay_number = 1
+UNION ALL
+SELECT 5, 'Alternative: drop patients with repeat stays', COUNT(*) FROM s WHERE age >= 18 AND n_lc_icu_stays = 1
+UNION ALL -- we keep patients who have been admitted to icu once only. We drop all the patients who have been ever readmitted.
+SELECT 6, 'Optional: first stay lasted 24 h or more', COUNT(*) FROM s WHERE age >= 18 AND icu_stay_number = 1 AND icu_los_days >= 1
+ORDER BY step;
+
+
