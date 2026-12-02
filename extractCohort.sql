@@ -84,3 +84,35 @@ FROM `individualproject2026-27.lung_cancer.lc_icu_stays`
 WHERE age >= 18
   AND icu_stay_number = 1;
 
+
+
+--descr5iptive statistics
+SELECT
+  COUNT(*) AS n_patients,
+  ROUND(AVG(age), 1) AS age_mean,
+  ROUND(STDDEV(age), 1) AS age_sd,
+  APPROX_QUANTILES(age, 4) AS age_min_q1_median_q3_max,
+  ROUND(100 * COUNTIF(gender = 'F') / COUNT(*), 1) AS pct_female,
+  ROUND(100 * AVG(died_in_hospital), 1) AS pct_died_in_hospital,
+  ROUND(100 * AVG(died_within_28d), 1) AS pct_died_within_28d,
+  APPROX_QUANTILES(ROUND(icu_los_days, 1), 4) AS icu_los_days_quartiles,
+  APPROX_QUANTILES(ROUND(hosp_los_days, 1), 4) AS hosp_los_days_quartiles,
+  ROUND(100 * COUNTIF(lc_best_seq_num = 1) / COUNT(*), 1) AS pct_lung_cancer_main_diagnosis,
+  ROUND(100 * COUNTIF(icd_version = 9) / COUNT(*), 1) AS pct_coded_icd9
+FROM `individualproject2026-27.lung_cancer.cohort`;
+
+--grouped by died_in_hospital
+SELECT died_in_hospital,
+  ROUND(AVG(age), 1) AS age_mean,
+  ROUND(STDDEV(age), 1) AS age_sd,
+  APPROX_QUANTILES(age, 4) AS age_min_q1_median_q3_max,
+  ROUND(100 * COUNTIF(gender = 'F') / COUNT(*), 1) AS pct_female,
+  ROUND(100 * AVG(died_in_hospital), 1) AS pct_died_in_hospital,
+  ROUND(100 * AVG(died_within_28d), 1) AS pct_died_within_28d,
+  APPROX_QUANTILES(ROUND(icu_los_days, 1), 4) AS icu_los_days_quartiles,
+  APPROX_QUANTILES(ROUND(hosp_los_days, 1), 4) AS hosp_los_days_quartiles,
+  ROUND(100 * COUNTIF(lc_best_seq_num = 1) / COUNT(*), 1) AS pct_lung_cancer_main_diagnosis,
+  ROUND(100 * COUNTIF(icd_version = 9) / COUNT(*), 1) AS pct_coded_icd9
+FROM `individualproject2026-27.lung_cancer.cohort`
+GROUP BY died_in_hospital;
+
