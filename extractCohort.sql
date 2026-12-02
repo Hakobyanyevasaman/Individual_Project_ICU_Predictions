@@ -176,3 +176,79 @@ FROM `individualproject2026-27.lung_cancer.cohort`
 GROUP BY died_in_hospital;
 
 
+CREATE OR REPLACE TABLE `individualproject2026-27.lung_cancer.chartevents_cohort` AS
+SELECT ce.stay_id, ce.charttime, ce.itemid, ce.valuenum, ce.valueuom
+FROM `physionet-data.mimiciv_3_1_icu.chartevents` AS ce
+JOIN `individualproject2026-27.lung_cancer.cohort` AS c
+  ON ce.stay_id = c.stay_id;
+
+CREATE OR REPLACE TABLE `individualproject2026-27.lung_cancer.labevents_cohort` AS
+SELECT
+  c.stay_id,
+  le.subject_id,
+  le.hadm_id,
+  le.charttime,   -- when the sample was taken
+  le.storetime,   -- when the result became available
+  le.itemid,
+  le.valuenum,
+  le.valueuom,
+  le.flag         -- 'abnormal' or empty
+FROM `physionet-data.mimiciv_3_1_hosp.labevents` AS le
+JOIN `individualproject2026-27.lung_cancer.cohort` AS c
+  ON le.subject_id = c.subject_id
+ AND le.charttime >= DATETIME_SUB(c.admittime, INTERVAL 24 HOUR)
+ AND le.charttime <= c.dischtime;
+
+
+ -- ICU measurements, first 24 h of the ICU stay
+SELECT
+  v.itemid,
+  d.label,
+  d.category,
+  COUNT(DISTINCT v.stay_id) AS n_patients,
+  ROUND(100 * COUNT(DISTINCT v.stay_id) / (SELECT COUNT(*) FROM `individualproject2026-27.lung_cancer.cohort`), 1) AS pct_patients
+FROM `individualproject2026-27.lung_cancer.chartevents_cohort` AS v
+JOIN `individualproject2026-27.lung_cancer.cohort` AS c
+  ON v.stay_id = c.stay_id
+JOIN `physionet-data.mimiciv_3_1_icu.d_items` AS d
+  ON v.itemid = d.itemid
+WHERE v.charttime >= c.intime
+  AND v.charttime < DATETIME_ADD(c.intime, INTERVAL 24 HOUR)
+GROUP BY v.itemid, d.label, d.category
+ORDER BY n_patients DESC
+LIMIT 100;
+
+
+-- Labs, from 6 h before to 24 h after ICU admission (a common 'first day' window)
+SELECT
+  l.itemid,
+  d.label,
+  d.fluid,
+  COUNT(DISTINCT l.stay_id) AS n_patients,
+  ROUND(100 * COUNT(DISTINCT l.stay_id) / (SELECT COUNT(*) FROM `individualproject2026-27.lung_cancer.cohort`), 1) AS pct_patients
+FROM `individualproject2026-27.lung_cancer.labevents_cohort` AS l
+JOIN `individualproject2026-27.lung_cancer.cohort` AS c
+  ON l.stay_id = c.stay_id
+JOIN `physionet-data.mimiciv_3_1_hosp.d_labitems` AS d
+  ON l.itemid = d.itemid
+WHERE l.charttime >= DATETIME_SUB(c.intime, INTERVAL 6 HOUR)
+  AND l.charttime < DATETIME_ADD(c.intime, INTERVAL 24 HOUR)
+GROUP BY l.itemid, d.label, d.fluid
+ORDER BY n_patients DESC
+LIMIT 100;
+
+
+SELECT
+  v.itemid,
+  DIV(DATETIME_DIFF(v.charttime, c.intime, HOUR), 24) + 1 AS icu_day,
+  COUNT(DISTINCT v.stay_id) AS n_patients_measured,
+  COUNT(*) AS n_measurements
+FROM `individualproject2026-27.lung_cancer.chartevents_cohort` AS v
+JOIN `individualproject2026-27.lung_cancer.cohort` AS c
+  USING (stay_id)
+WHERE v.itemid IN (220045, 220050, 220179, 220210, 220277, 223761, 223762)
+  AND v.charttime >= c.intime
+  AND v.charttime < LEAST(c.outtime, DATETIME_ADD(c.intime, INTERVAL 7 DAY))
+GROUP BY v.itemid, icu_day
+ORDER BY v.itemid, icu_day;
+
