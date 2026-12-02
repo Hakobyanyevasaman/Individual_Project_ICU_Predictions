@@ -101,7 +101,6 @@ SELECT
   ROUND(100 * COUNTIF(icd_version = 9) / COUNT(*), 1) AS pct_coded_icd9
 FROM `individualproject2026-27.lung_cancer.cohort`;
 
---grouped by died_in_hospital
 SELECT died_in_hospital,
   ROUND(AVG(age), 1) AS age_mean,
   ROUND(STDDEV(age), 1) AS age_sd,
@@ -115,4 +114,65 @@ SELECT died_in_hospital,
   ROUND(100 * COUNTIF(icd_version = 9) / COUNT(*), 1) AS pct_coded_icd9
 FROM `individualproject2026-27.lung_cancer.cohort`
 GROUP BY died_in_hospital;
+
+
+--percentages of cohorts of death grouped by race, gender, insurance, discharge_location, 
+SELECT insurance,
+  COUNT(*) AS n,
+  ROUND(100 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct_of_cohort,
+  ROUND(100 * AVG(died_in_hospital), 1) AS pct_died_in_hospital
+FROM `individualproject2026-27.lung_cancer.cohort`
+GROUP BY insurance
+ORDER BY n DESC;
+
+SELECT gender,
+  COUNT(*) AS n,
+  ROUND(100 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct_of_cohort,
+  ROUND(100 * AVG(died_in_hospital), 1) AS pct_died_in_hospital
+FROM `individualproject2026-27.lung_cancer.cohort`
+GROUP BY gender
+ORDER BY n DESC;
+
+SELECT race,
+  COUNT(*) AS n,
+  ROUND(100 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct_of_cohort,
+  ROUND(100 * AVG(died_in_hospital), 1) AS pct_died_in_hospital
+FROM `individualproject2026-27.lung_cancer.cohort`
+GROUP BY race
+ORDER BY n DESC;
+
+
+SELECT discharge_location,
+  COUNT(*) AS n,
+  ROUND(100 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct_of_cohort,
+  ROUND(100 * AVG(died_in_hospital), 1) AS pct_died_in_hospital
+FROM `individualproject2026-27.lung_cancer.cohort`
+GROUP BY discharge_location
+ORDER BY n DESC;
+
+
+--which lung cancer do the patients have grouped by the icd codes
+SELECT
+  TRIM(code) AS icd_code, --trim gets rid of spaces in a string
+  d.long_title,
+  COUNT(*) AS n_patients
+FROM `individualproject2026-27.lung_cancer.cohort` AS c
+CROSS JOIN UNNEST(SPLIT(c.lc_icd_codes, ',')) AS code
+JOIN `physionet-data.mimiciv_3_1_hosp.d_icd_diagnoses` AS d
+  ON d.icd_code = TRIM(code) AND d.icd_version = c.icd_version
+GROUP BY icd_code, d.long_title
+ORDER BY n_patients DESC;
+
+
+--n_event_within_first_24h matters for my 24-hour prediction idea: patients who die or leave within 24 hours of ICU admission cannot be predicted "at 24 hours", so i will likely exclude them.
+SELECT
+  died_in_hospital,
+  COUNT(*) AS n,
+  APPROX_QUANTILES(hours_to_icu_discharge, 4) AS hours_to_icu_discharge_quartiles,
+  APPROX_QUANTILES(hours_to_hosp_end, 4) AS hours_to_death_or_discharge_quartiles,
+  APPROX_QUANTILES(hours_hosp_before_icu, 4) AS hours_in_hospital_before_icu_quartiles,
+  COUNTIF(hours_to_hosp_end <= 24) AS n_event_within_first_24h
+FROM `individualproject2026-27.lung_cancer.cohort`
+GROUP BY died_in_hospital;
+
 
