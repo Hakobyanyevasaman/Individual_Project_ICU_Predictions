@@ -69,3 +69,18 @@ SELECT 6, 'Optional: first stay lasted 24 h or more', COUNT(*) FROM s WHERE age 
 ORDER BY step;
 
 
+--Extracted the cohort based on the flowchart.
+CREATE OR REPLACE TABLE `individualproject2026-27.lung_cancer.cohort` AS
+SELECT * EXCEPT (icu_stay_number),
+  -- outcomes
+  hospital_expire_flag AS died_in_hospital,
+  IF(dod IS NOT NULL AND DATE_DIFF(dod, DATE(intime), DAY) <= 28, 1, 0) AS died_within_28d, --patients who died within 28 days of ICU admission
+  -- time to events, in hours, measured from ICU admission
+  DATETIME_DIFF(outtime, intime, HOUR) AS hours_to_icu_discharge,
+  DATETIME_DIFF(COALESCE(deathtime, dischtime), intime, HOUR) AS hours_to_hosp_end, --dischtime is sometimes recorded a little later than deathtime due to administrative paperwork delays after a patient passes away.
+  -- time already spent in hospital before reaching the ICU
+  DATETIME_DIFF(intime, admittime, HOUR) AS hours_hosp_before_icu
+FROM `individualproject2026-27.lung_cancer.lc_icu_stays`
+WHERE age >= 18
+  AND icu_stay_number = 1;
+
