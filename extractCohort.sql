@@ -252,3 +252,41 @@ WHERE v.itemid IN (220045, 220050, 220179, 220210, 220277, 223761, 223762)
 GROUP BY v.itemid, icu_day
 ORDER BY v.itemid, icu_day;
 
+
+CREATE OR REPLACE TABLE `individualproject2026-27.lung_cancer.note_timing` AS
+WITH notes AS (
+  SELECT note_id, hadm_id, note_type, charttime, storetime
+  FROM `physionet-data.mimiciv_note.discharge`
+  UNION ALL
+  SELECT note_id, hadm_id, note_type, charttime, storetime
+  FROM `physionet-data.mimiciv_note.radiology`
+)
+SELECT
+  c.subject_id,
+  c.stay_id,
+  n.note_id,
+  n.note_type,             -- 'DS' = discharge summary, 'RR' = radiology report
+  n.charttime,
+  n.storetime,
+  COALESCE(n.storetime, n.charttime) AS available_time,
+  DATETIME_DIFF(COALESCE(n.storetime, n.charttime), c.intime, HOUR)    AS hrs_from_icu_admit,
+  DATETIME_DIFF(COALESCE(n.storetime, n.charttime), c.outtime, HOUR)   AS hrs_from_icu_discharge,
+  DATETIME_DIFF(COALESCE(n.storetime, n.charttime), c.dischtime, HOUR) AS hrs_from_hosp_discharge
+FROM `individualproject2026-27.lung_cancer.cohort` AS c
+JOIN notes AS n
+  ON n.hadm_id = c.hadm_id;
+
+
+SELECT
+  note_type,
+  COUNT(*) AS n_notes,
+  COUNT(DISTINCT stay_id) AS n_patients_with_note,
+  COUNTIF(storetime IS NULL) AS n_missing_storetime,
+  APPROX_QUANTILES(hrs_from_icu_admit, 4)      AS hrs_from_icu_admit_quartiles,
+  APPROX_QUANTILES(hrs_from_icu_discharge, 4)  AS hrs_from_icu_discharge_quartiles,
+  APPROX_QUANTILES(hrs_from_hosp_discharge, 4) AS hrs_from_hosp_discharge_quartiles,
+  ROUND(100 * COUNTIF(hrs_from_icu_admit BETWEEN 0 AND 24) / COUNT(*), 1) AS pct_in_first_24h_of_icu,
+  ROUND(100 * COUNTIF(hrs_from_icu_discharge < 0) / COUNT(*), 1)          AS pct_before_icu_discharge,
+  ROUND(100 * COUNTIF(hrs_from_hosp_discharge < 0) / COUNT(*), 1)         AS pct_before_hosp_discharge
+FROM `individualproject2026-27.lung_cancer.note_timing`
+GROUP BY note_type;
