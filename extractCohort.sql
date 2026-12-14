@@ -81,8 +81,7 @@ SELECT * EXCEPT (icu_stay_number),
   -- time already spent in hospital before reaching the ICU
   DATETIME_DIFF(intime, admittime, HOUR) AS hours_hosp_before_icu
 FROM `individualproject2026-27.lung_cancer.lc_icu_stays`
-WHERE age >= 18
-  AND icu_stay_number = 1;
+WHERE age >= 18;
 
 
 
@@ -198,6 +197,12 @@ JOIN `individualproject2026-27.lung_cancer.cohort` AS c
   ON le.subject_id = c.subject_id
  AND le.charttime >= DATETIME_SUB(c.admittime, INTERVAL 24 HOUR)
  AND le.charttime <= c.dischtime;
+
+
+SELECT COUNT(*) AS n_rows,
+       COUNT(DISTINCT stay_id) AS n_stays
+FROM `individualproject2026-27.lung_cancer.chartevents_cohort`;
+
 
 
  -- ICU measurements, first 24 h of the ICU stay
