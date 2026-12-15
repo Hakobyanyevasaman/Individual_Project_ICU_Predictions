@@ -64,8 +64,106 @@ if d.deathtime.notna().any():
     ax.axvline(death_day, color="black", ls="--")
     ax.text(death_day, 3.0, " Death", fontsize=8)
 
-  
-
 plt.tight_layout(); plt.show()
 
 
+import pandas as pd, numpy as np, matplotlib.pyplot as plt
+STAY = 36613436   
+ITEMS = {  # name: itemid   (chart = vitals, lab = labs)
+    "Respiratory rate": 220210, "Heart rate": 220045, "Systolic BP (non-invasive)": 220179,
+    "Glucose": 50931, "Potassium": 50971, "Lymphocytes (%)": 51244}
+ids = ",".join(str(i) for i in ITEMS.values())
+P = "individualproject2026-27.lung_cancer"
+
+# 1. this stay's measurements, as hours since ICU admission
+ev = client.query(f"""
+WITH c AS (SELECT stay_id, intime, outtime FROM `{P}.cohort` WHERE stay_id = {STAY})
+SELECT e.itemid, DATETIME_DIFF(e.charttime, c.intime, MINUTE)/60 AS hr, e.valuenum
+FROM `{P}.chartevents_cohort` e JOIN c USING (stay_id)
+WHERE e.itemid IN ({ids}) AND e.valuenum IS NOT NULL AND e.charttime BETWEEN c.intime AND c.outtime
+UNION ALL
+SELECT l.itemid, DATETIME_DIFF(l.charttime, c.intime, MINUTE)/60, l.valuenum
+FROM `{P}.labevents_cohort` l JOIN c USING (stay_id)
+WHERE l.itemid IN ({ids}) AND l.valuenum IS NOT NULL AND l.charttime BETWEEN c.intime AND c.outtime
+""").to_dataframe()
+
+# 2. cohort mean and SD for each variable (for the colours)
+stats = client.query(f"""
+SELECT itemid, AVG(valuenum) mu, STDDEV(valuenum) sd FROM `{P}.chartevents_cohort` WHERE itemid IN ({ids}) GROUP BY itemid
+UNION ALL
+SELECT itemid, AVG(valuenum), STDDEV(valuenum) FROM `{P}.labevents_cohort` WHERE itemid IN ({ids}) GROUP BY itemid
+""").to_dataframe().set_index("itemid")
+
+# 3. build hourly rows: value row + recency row per variable
+ev["hour"] = ev.hr.astype(float).astype(int)
+H = int(ev.hour.max()) + 1
+rows, heights = [], []
+for name, iid in ITEMS.items():
+    s = ev[ev.itemid == iid].groupby("hour").valuenum.mean().reindex(range(H))
+    measured = s.notna().values
+    z = ((s - stats.loc[iid, "mu"]) / stats.loc[iid, "sd"]).ffill()
+    last = pd.Series(np.where(measured, np.arange(H), np.nan)).ffill()
+    since = np.arange(H) - last.values                  # hours since last measurement
+    rows += [z.values, 1.2 * np.exp(-since / 4)]        # recency: 1.2 just measured, fades over ~4 h
+    heights += [1, 0.25]                                # thick value band, thin recency band
+
+# 4. draw
+C = np.ma.masked_invalid(np.vstack(rows))
+y = np.concatenate([[0], np.cumsum(heights)])
+fig, ax = plt.subplots(figsize=(10, 5))
+m = ax.pcolormesh(np.arange(H + 1), y, C, cmap="coolwarm", vmin=-1.2, vmax=1.2)
+ax.invert_yaxis()
+ax.set_yticks([(y[2*i] + y[2*i+1]) / 2 for i in range(len(ITEMS))]); ax.set_yticklabels(ITEMS.keys())
+ax.set_xlabel("Time since ICU admission (hours)"); fig.colorbar(m, ax=ax)
+plt.tight_layout(); plt.show()
+
+
+import pandas as pd, numpy as np, matplotlib.pyplot as plt
+STAY = 35489917   
+ITEMS = {  # name: itemid   (chart = vitals, lab = labs)
+    "Respiratory rate": 220210, "Heart rate": 220045, "Systolic BP (non-invasive)": 220179,
+    "Glucose": 50931, "Potassium": 50971, "Lymphocytes (%)": 51244}
+ids = ",".join(str(i) for i in ITEMS.values())
+P = "individualproject2026-27.lung_cancer"
+
+# 1. this stay's measurements, as hours since ICU admission
+ev = client.query(f"""
+WITH c AS (SELECT stay_id, intime, outtime FROM `{P}.cohort` WHERE stay_id = {STAY})
+SELECT e.itemid, DATETIME_DIFF(e.charttime, c.intime, MINUTE)/60 AS hr, e.valuenum
+FROM `{P}.chartevents_cohort` e JOIN c USING (stay_id)
+WHERE e.itemid IN ({ids}) AND e.valuenum IS NOT NULL AND e.charttime BETWEEN c.intime AND c.outtime
+UNION ALL
+SELECT l.itemid, DATETIME_DIFF(l.charttime, c.intime, MINUTE)/60, l.valuenum
+FROM `{P}.labevents_cohort` l JOIN c USING (stay_id)
+WHERE l.itemid IN ({ids}) AND l.valuenum IS NOT NULL AND l.charttime BETWEEN c.intime AND c.outtime
+""").to_dataframe()
+
+# 2. cohort mean and SD for each variable (for the colours)
+stats = client.query(f"""
+SELECT itemid, AVG(valuenum) mu, STDDEV(valuenum) sd FROM `{P}.chartevents_cohort` WHERE itemid IN ({ids}) GROUP BY itemid
+UNION ALL
+SELECT itemid, AVG(valuenum), STDDEV(valuenum) FROM `{P}.labevents_cohort` WHERE itemid IN ({ids}) GROUP BY itemid
+""").to_dataframe().set_index("itemid")
+
+# 3. build hourly rows: value row + recency row per variable
+ev["hour"] = ev.hr.astype(float).astype(int)
+H = int(ev.hour.max()) + 1
+rows, heights = [], []
+for name, iid in ITEMS.items():
+    s = ev[ev.itemid == iid].groupby("hour").valuenum.mean().reindex(range(H))
+    measured = s.notna().values
+    z = ((s - stats.loc[iid, "mu"]) / stats.loc[iid, "sd"]).ffill()
+    last = pd.Series(np.where(measured, np.arange(H), np.nan)).ffill()
+    since = np.arange(H) - last.values                  # hours since last measurement
+    rows += [z.values, 1.2 * np.exp(-since / 4)]        # recency: 1.2 just measured, fades over ~4 h
+    heights += [1, 0.25]                                # thick value band, thin recency band
+
+# 4. draw
+C = np.ma.masked_invalid(np.vstack(rows))
+y = np.concatenate([[0], np.cumsum(heights)])
+fig, ax = plt.subplots(figsize=(10, 5))
+m = ax.pcolormesh(np.arange(H + 1), y, C, cmap="coolwarm", vmin=-1.2, vmax=1.2)
+ax.invert_yaxis()
+ax.set_yticks([(y[2*i] + y[2*i+1]) / 2 for i in range(len(ITEMS))]); ax.set_yticklabels(ITEMS.keys())
+ax.set_xlabel("Time since ICU admission (hours)"); fig.colorbar(m, ax=ax)
+plt.tight_layout(); plt.show()
